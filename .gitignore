@@ -9,3 +9,18 @@ wheels/
 # Virtual environments
 .venv
 .idea
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Assembly build artifacts / IDA databases
+*.obj
+*.exe
+*.i64
+*.pdb
+*.ilk
+*.lst
+*.map
+
+# Archives
+*.zip
