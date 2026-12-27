@@ -15,7 +15,6 @@ wheels/
 
 # Assembly build artifacts / IDA databases
 *.obj
-*.exe
 *.i64
 *.pdb
 *.ilk
