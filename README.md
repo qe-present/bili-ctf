@@ -11,6 +11,7 @@ ai如果用于学习，或者说玩，是可以有中间过程的，比如ai写�
 reverse和pwn
 5. 网址
 [crack me](https://crackmes.one/)
+[ctf2](https://ctf2.dasctf.com/)
 其他ctf网址
 6. 工具
 使用的终端是nushell
