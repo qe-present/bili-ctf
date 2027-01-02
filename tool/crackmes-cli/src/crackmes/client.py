@@ -1,8 +1,8 @@
 import re
 import zipfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Iterable
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -65,11 +65,27 @@ def _readme_text(crackme: Crackme, tree: Iterable[str]) -> str:
         (
             "```",
             "",
-            "外层 crackmes.one 压缩包的解压密码是 `crackmes.one`，内层 ZIP 不需要密码。",
+            "外层 crackmes.one 压缩包的解压密码是 `crackmes.one`；内层 ZIP 会自动依次尝试无密码和外层密码解压。",
             "",
         )
     )
     return "\n".join(lines)
+
+
+def _download_filename(header: str | None, crackme_id: str) -> str:
+    """从 Content-Disposition 取服务器原始文件名，取不到时用 <ID>.zip。"""
+    fallback = f"{crackme_id}.zip"
+    if header:
+        encoded = re.search(r"filename\*\s*=\s*UTF-8''([^;]+)", header, re.IGNORECASE)
+        if encoded:
+            candidate = unquote(encoded.group(1).strip())
+        else:
+            plain = re.search(r'filename\s*=\s*"?([^";]+)"?', header, re.IGNORECASE)
+            candidate = plain.group(1).strip() if plain else ""
+        name = PureWindowsPath(candidate).name
+        if name and name not in {".", ".."} and "/" not in name and "\\" not in name:
+            return name
+    return fallback
 
 
 class CrackmesClient:
@@ -271,10 +287,14 @@ class CrackmesClient:
                 break
             except FileExistsError:
                 suffix += 1
-        archive = directory / "crackme.zip"
-        partial = archive.with_suffix(".zip.part")
+        partial = directory / f"{crackme.id}.zip.part"
         try:
             with self._get(f"download/crackme/{crackme.id}", stream=True) as response:
+                filename = _download_filename(
+                    response.headers.get("Content-Disposition"), crackme.id
+                )
+                archive = directory / filename
+                partial = archive.with_name(archive.name + ".part")
                 with partial.open("wb") as target:
                     for chunk in response.iter_content(chunk_size=1024 * 256):
                         if chunk:

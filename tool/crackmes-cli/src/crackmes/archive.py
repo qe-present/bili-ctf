@@ -1,3 +1,4 @@
+import shutil
 import stat
 import zipfile
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -41,6 +42,7 @@ def _extract_one(
     skipped: list[Path],
 ) -> None:
     destination.mkdir(parents=True, exist_ok=True)
+    archive_resolved = archive.resolve()
     try:
         with pyzipper.AESZipFile(archive) as source:
             source.setpassword(password.encode("utf-8"))
@@ -49,6 +51,9 @@ def _extract_one(
                 if not parts:
                     continue
                 target = destination.joinpath(*parts)
+                if target.resolve() == archive_resolved:
+                    skipped.append(target)
+                    continue
                 if info.is_dir():
                     target.mkdir(parents=True, exist_ok=True)
                     continue
@@ -80,46 +85,51 @@ def _extract_one(
 
 
 def _extract_nested(
-    extracted: list[Path], skipped: list[Path], overwrite: bool, depth: int = 0
+    extracted: list[Path],
+    skipped: list[Path],
+    overwrite: bool,
+    password: str,
+    depth: int = 0,
 ) -> None:
-    """递归解压本次解出的、无密码的内层 ZIP。
+    """递归解压本次解出的内层 ZIP，依次尝试空密码和外层密码。
 
-    加密、损坏或包含不安全路径的内层 ZIP 保留原样，不中断整体解压。
+    所有候选密码都失败、损坏或包含不安全路径的内层 ZIP 保留原样，不中断整体解压。
     """
     if depth >= MAX_NESTED_DEPTH:
         return
+    passwords = list(dict.fromkeys(("", password)))
     for nested in list(extracted):
         if not (nested.is_file() and nested.suffix.casefold() == ".zip"):
             continue
         target = nested.with_name(nested.stem or f"{nested.name}-extracted")
-        if target.exists() and (not overwrite or not target.is_dir()):
+        if target.exists():
             continue
-        nested_files: list[Path] = []
-        nested_skipped: list[Path] = []
-        try:
-            # 内层 ZIP 按约定不带密码，空密码即可；如需密码会在读取时报错并被跳过
-            _extract_one(nested, target, "", overwrite, nested_files, nested_skipped)
-        except ArchiveError:
-            # 解压失败（需要密码、损坏、不安全路径）时清掉刚建的空目录，保留原 ZIP
+        for candidate in passwords:
+            nested_files: list[Path] = []
+            nested_skipped: list[Path] = []
             try:
-                target.rmdir()
-            except OSError:
-                pass
-            continue
-        extracted.extend(nested_files)
-        skipped.extend(nested_skipped)
-        _extract_nested(nested_files, skipped, overwrite, depth + 1)
+                _extract_one(
+                    nested, target, candidate, overwrite, nested_files, nested_skipped
+                )
+            except ArchiveError:
+                # target 此前不存在，失败时整体清掉，避免残留部分解压的文件
+                shutil.rmtree(target, ignore_errors=True)
+                continue
+            _extract_nested(nested_files, skipped, overwrite, password, depth + 1)
+            extracted.extend(nested_files)
+            skipped.extend(nested_skipped)
+            break
 
 
 def extract_zip(
     archive: Path, destination: Path, password: str, overwrite: bool = False
 ) -> tuple[list[Path], list[Path]]:
-    """解压 ZIP 到 destination，并自动递归解压其中无密码的内层 ZIP。
+    """解压 ZIP 到 destination，并自动递归解压内层 ZIP（尝试空密码和外层密码）。
 
     返回 (解出的全部文件, 因已存在而跳过的文件)。
     """
     extracted: list[Path] = []
     skipped: list[Path] = []
     _extract_one(archive, destination, password, overwrite, extracted, skipped)
-    _extract_nested(extracted, skipped, overwrite)
+    _extract_nested(extracted, skipped, overwrite, password)
     return extracted, skipped

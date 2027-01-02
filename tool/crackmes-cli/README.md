@@ -101,7 +101,7 @@ uv run crackmes download <ID> --category pwn
 uv run crackmes download <ID> --no-extract
 ```
 
-解压时会自动递归处理内层 ZIP：如果解压出来的文件里还有**不需要密码**的 ZIP（crackmes.one 题目常见），会自动继续解压到与 ZIP 同名的文件夹（如 `inner.zip` → `inner/`），最深 5 层；需要密码、损坏或包含不安全路径的内层 ZIP 会保留原样，不影响整体解压。
+解压时会自动递归处理内层 ZIP：如果解压出来的文件里还有 ZIP，会自动解压到与 ZIP 同名的文件夹（如 `inner.zip` → `inner/`），依次尝试**无密码**和**外层密码**（`crackmes.one`），最深 5 层；其他密码、损坏或包含不安全路径的内层 ZIP 会保留原样，不影响整体解压。
 
 下载完成后会在解压目录写入一个 `README.md`，包含题目链接、ID、作者、难度等信息和完整的解压目录树，方便以后翻找。
 
@@ -113,7 +113,7 @@ downloads/
     └── 2026/
         └── 12/
             ├── 22/
-            │   ├── crackme.zip
+            │   ├── <题目ID>.zip
             │   └── ...解压后的题目文件...
             ├── 22-1/
             └── 22-2/
